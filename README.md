@@ -5,7 +5,7 @@
 **A social network that keeps posts and chats encrypted, even in its own database.**
 It works like the apps you know: friends, a news feed, posts, comments, likes
 and chat. The difference is that posts and messages are stored encrypted, with
-keys that only you and your friends can unlock.
+keys that only you and your friends can open.
 
 | | |
 |---|---|
@@ -63,7 +63,7 @@ keys that only you and your friends can unlock.
 - **Friends:** a copy of that key is locked with each friend's RSA public key (RSA-OAEP)
 - **Public posts:** a copy is locked with the server key, the only thing the server can open
 - **Only me:** only your own copy exists
-- **Your password** unlocks your data key through scrypt. The server never stores it.
+- **Your password** opens your data key through scrypt. The server never stores it.
 - **Chats and comments** are encrypted too, and every record has a seal (HMAC) so tampering is caught
 - Changing who can see a post adds or removes key copies. The post itself is never encrypted again.
 
