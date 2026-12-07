@@ -42,8 +42,7 @@ POSTS = [
      "this is the only way back in, and nobody at SafeBook can help me.",
      [], []),
     ("oishee", "public", 30,
-     "Hot take: a padlock icon in a corner is decoration, not proof. Ask who "
-     "holds the key.",
+     "A padlock icon in a corner is decoration, not proof. Ask who holds the key.",
      [("rehan", "Framing this.")],
      ["rehan", "sajid"]),
     ("rehan", "me", 44,
