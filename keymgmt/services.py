@@ -17,7 +17,7 @@ def get_active_kek() -> tuple[bytes, int]:
     if not b64:
         raise RuntimeError(
             "APP_KEK_BASE64 is not set. Copy .env.example to .env and put a "
-            "fresh key in it - `python manage.py new_kek` prints one."
+            "fresh key in it - `python manage.py new_keys` prints one."
         )
     try:
         kek = base64.b64decode(b64, validate=True)

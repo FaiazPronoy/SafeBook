@@ -21,7 +21,7 @@ class RegisterForm(forms.Form):
     username = forms.CharField(max_length=30, label="Username",
                                widget=forms.TextInput(attrs={**_TEXT, "placeholder": "for your profile link",
                                                              "autocomplete": "username"}))
-    password1 = forms.CharField(label="Password", widget=_pw("at least 8 characters", "new-password"))
+    password1 = forms.CharField(label="Password", widget=_pw("at least 10 characters", "new-password"))
     password2 = forms.CharField(label="Confirm password", widget=_pw("again", "new-password"))
     email = forms.EmailField(label="Email",
                              widget=forms.EmailInput(attrs={**_TEXT, "placeholder": "you@example.com",
@@ -47,7 +47,9 @@ class RegisterForm(forms.Form):
             # this password is also the key to the account's data, so a weak one
             # is a weak lock and not just a weak login
             try:
-                validate_password(p1)
+                validate_password(p1, Account(username=data.get("username", ""),
+                                              first_name=data.get("name", ""),
+                                              email=data.get("email", "")))
             except forms.ValidationError as exc:
                 self.add_error("password1", exc)
         return data
@@ -80,6 +82,10 @@ class ConfirmPasswordForm(forms.Form):
 
 class ChangePasswordForm(forms.Form):
     """Changing the password re-wraps the DEK. No note is re-encrypted."""
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
     current = forms.CharField(label="Current password", widget=_pw("current password", "current-password"))
     new1 = forms.CharField(label="New password", widget=_pw("new password", "new-password"))
     new2 = forms.CharField(label="Confirm new password", widget=_pw("again", "new-password"))
@@ -91,7 +97,7 @@ class ChangePasswordForm(forms.Form):
             self.add_error("new2", "The two passwords do not match.")
         elif n1:
             try:
-                validate_password(n1)
+                validate_password(n1, self.user)
             except forms.ValidationError as exc:
                 self.add_error("new1", exc)
         return data
@@ -114,7 +120,7 @@ class RecoverForm(forms.Form):
             self.add_error("new2", "The two passwords do not match.")
         elif n1:
             try:
-                validate_password(n1)
+                validate_password(n1, Account(username=data.get("username", "")))
             except forms.ValidationError as exc:
                 self.add_error("new1", exc)
         return data

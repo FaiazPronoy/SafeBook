@@ -14,7 +14,9 @@ from django.contrib.auth.hashers import check_password
 from django.db import transaction
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.cache import add_never_cache_headers
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from keymgmt.services import get_active_kek
@@ -30,7 +32,8 @@ from .keyring import AAD_EMAIL, AAD_PHONE, AAD_PRIVKEY, Keyring
 from .models import LoginAttempt, Post
 from .recovery import new_recovery_code, normalise
 from .rsa_utils import generate_rsa_keypair
-from .session_keys import arm_session, disarm_session, read_private_dek
+from .session_keys import (RECOVERY_COOKIE, RECOVERY_FIELD, arm_session, disarm_session,
+                           read_private_dek)
 
 Account = get_user_model()
 DEMO_USERNAMES = {p[0] for p in PEOPLE}
@@ -42,6 +45,14 @@ def _email_of(user, dek: bytes) -> str:
 
 def _safe_next(request, target: str) -> str:
     return target if url_has_allowed_host_and_scheme(target, {request.get_host()}) else "index"
+
+
+def _show_recovery_code(request, username: str, code: str):
+    """On to the page that shows it once. Until then it is sealed like the DEK."""
+    request.session["fresh_recovery_user"] = username
+    response = redirect("recovery_code")
+    arm_session(request, response, code.encode(), RECOVERY_FIELD, RECOVERY_COOKIE)
+    return response
 
 
 def _finish_login(request, user, dek: bytes, target: str):
@@ -60,6 +71,9 @@ def needs_key(view):
     The DEK goes missing for ordinary reasons - the cookie half expired, the
     server restarted, the session was opened before a password change - and
     none of them are worth an error page.
+
+    What comes back holds decrypted text, so the browser is told not to keep it:
+    after signing out, the back button must not bring it up again.
     """
     @functools.wraps(view)
     @login_required
@@ -68,7 +82,9 @@ def needs_key(view):
         if dek is None:
             flash.info(request, "Please sign in again to unlock your account.")
             return redirect("login")
-        return view(request, Keyring(request.user, dek), *args, **kwargs)
+        response = view(request, Keyring(request.user, dek), *args, **kwargs)
+        add_never_cache_headers(response)
+        return response
     return wrapper
 
 
@@ -105,19 +121,20 @@ def register_view(request):
             user.save()
 
         # shown once, on the next page, and never stored in a readable form
-        request.session["fresh_recovery_code"] = code
-        request.session["fresh_recovery_user"] = user.username
-        return redirect("recovery_code")
+        return _show_recovery_code(request, user.username, code)
 
     return render(request, "register.html", {"form": form})
 
 
+@never_cache
 def recovery_code_view(request):
-    code = request.session.pop("fresh_recovery_code", None)
+    code = read_private_dek(request, RECOVERY_FIELD, RECOVERY_COOKIE)
     username = request.session.pop("fresh_recovery_user", None)
     if not code:
         return redirect("login")
-    return render(request, "recovery_code.html", {"code": code, "username": username})
+    response = render(request, "recovery_code.html", {"code": code.decode(), "username": username})
+    disarm_session(request, response, RECOVERY_FIELD, RECOVERY_COOKIE)
+    return response
 
 
 def login_view(request):
@@ -185,7 +202,9 @@ def login_verify_view(request):
         return redirect("login_verify")
 
     if request.method == "POST" and form.is_valid():
-        result = two_step.check_code(request, two_step.LOGIN_SLOT, form.cleaned_data["code"])
+        # checked first, so code pages opened before the lockout give no extra guesses
+        result = "locked" if is_locked_out(user.username) else two_step.check_code(
+            request, two_step.LOGIN_SLOT, form.cleaned_data["code"])
         if result == "ok":
             response = _finish_login(request, user, dek, pending["next"])
             disarm_session(request, response, two_step.PENDING_FIELD, two_step.PENDING_COOKIE)
@@ -224,7 +243,9 @@ def recover_view(request):
         code = normalise(form.cleaned_data["code"])
 
         dek = None
-        if user is not None and user.rec_wrapped:
+        if user is None or not user.rec_wrapped:
+            keys.seal_recovery_dek(new_key(), code)     # the same work as a real try
+        else:
             try:
                 dek = keys.open_recovery_dek(user.rec_wrapped, user.rec_salt, code)
             except Exception:
@@ -246,9 +267,7 @@ def recover_view(request):
             user.save()
         clear_failures(user.username)
 
-        request.session["fresh_recovery_code"] = fresh_code
-        request.session["fresh_recovery_user"] = user.username
-        return redirect("recovery_code")
+        return _show_recovery_code(request, user.username, fresh_code)
 
     return render(request, "recover.html", {"form": form})
 
@@ -297,7 +316,11 @@ def profile_edit_view(request):
 @needs_key
 @require_POST
 def change_password_view(request, ring):
-    form = ChangePasswordForm(request.POST)
+    if request.user.username in DEMO_USERNAMES:
+        flash.error(request, "Demo accounts keep their password, so everyone can still try them.")
+        return redirect("account")
+
+    form = ChangePasswordForm(request.POST, user=request.user)
     if not form.is_valid():
         for error in form.errors.values():
             flash.error(request, error[0])

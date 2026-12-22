@@ -1,8 +1,31 @@
 from django.contrib import admin
+from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth.admin import UserAdmin
+from django.core.exceptions import ValidationError
 from django.utils.html import format_html
 
+from .auth_utils import clear_failures, is_locked_out, record_attempt
 from .models import Account, Comment, FriendRequest, LoginAttempt, Message, Post, PostShare
+
+
+class ThrottledAdminLogin(AdminAuthenticationForm):
+    """The admin has its own sign in page, so it needs the same lockout."""
+
+    def clean(self):
+        username = self.cleaned_data.get("username") or ""
+        if is_locked_out(username):
+            raise ValidationError("Too many failed attempts. Try again in 15 minutes.")
+        try:
+            data = super().clean()
+        except ValidationError:
+            record_attempt(self.request, username, False)
+            raise
+        record_attempt(self.request, username, True)
+        clear_failures(username)
+        return data
+
+
+admin.site.login_form = ThrottledAdminLogin
 
 
 def _hex(value, limit=None):

@@ -27,7 +27,7 @@ keys that only you and your friends can open.
 **Social**
 - Post to Friends, Public or Only me, and change it later
 - Edit a post after it is up
-- Add a photo to a post. It is encrypted with the post's own key and its EXIF data is removed
+- Add a photo to a post. It is encrypted with the post's own key and its EXIF data, comments and other metadata are removed
 - Comment and like
 - Send, accept, decline and cancel friend requests, and unfriend
 - Chat one to one with anyone
@@ -99,7 +99,7 @@ The front page shows the demo people as cards. Pick one to sign in as them.
 | Sajid Mahmud | `sajid` | `Sajid#2026safe` |
 | Oishee Barua | `oishee` | `Oishee#2026safe` |
 
-Two-step sign in stays off on the demo accounts, so they always open. Make your own
+Two-step sign in and password changes stay off on the demo accounts, so they always open. Make your own
 account to try it.
 
 Try this: sign in as Oishee and open Rehan's profile (his friends-only posts are
@@ -144,7 +144,8 @@ Copy `.env.example` to `.env`. `python manage.py new_keys --write` fills in both
 
 ## Tests
 
-- `python manage.py test` runs **143 tests**
+- `python manage.py test` runs **162 tests**
+- `test_hardening.py` holds one test for each hole found in the December 2026 self review
 - They prove that the database and the server key alone cannot open friends-only posts, that keys move correctly when friends change, and that tampering is caught
 - Two-step sign in is tested end to end: wrong, reused and expired codes are refused
 - `tools/browser_checks.py` opens every page and checks contrast in both themes and on a phone
@@ -172,6 +173,7 @@ tools/                             browser checks
 
 - This is not end-to-end encryption. While you are signed in, the server uses your key to show you your posts, and it can read a public post on purpose. What it protects against is a stolen database, disk or `.env` file.
 - This is a learning project. Its design has not been reviewed by an independent security auditor, so it should not be used where real security is needed.
+- Taking a friend off a post deletes their copy of its key, but the post keeps the same key. Someone who copied the database before that, and can open the old copy, could still read later edits and comments. A new key on every removal would close this. It is not built.
 - Forgetting your password and losing the recovery code means the posts cannot be opened again. That is the cost of the server not holding your keys.
 
 ---

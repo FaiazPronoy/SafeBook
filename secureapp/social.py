@@ -21,7 +21,7 @@ from .friends import between, relation
 from .keyring import (Keyring, catch_up, open_comment, open_post_body, open_post_image,
                       seal_comment, seal_post, seal_post_image, set_audience)
 from .models import Comment, FriendRequest, Like, Post, PostShare
-from .photos import PhotoError, clean_photo
+from .photos import CONTENT_TYPES, PhotoError, clean_photo
 from .views import needs_key
 
 Account = get_user_model()
@@ -145,7 +145,9 @@ def post_image_view(request, ring, post_id: int):
     data = open_post_image(post, post_key) if state == Keyring.OK else None
     if data is None:
         raise Http404
-    response = HttpResponse(data, content_type=post.image_type)
+    # the type is a plain column the seal does not cover, so only these two are sent
+    kind = post.image_type if post.image_type in CONTENT_TYPES else "application/octet-stream"
+    response = HttpResponse(data, content_type=kind)
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     return response

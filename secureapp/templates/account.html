@@ -44,6 +44,10 @@
       {% include "_explain.html" with topic="password" label="Will I lose anything?" %}
     </div>
     <div class="card-body">
+      {% if is_demo %}
+      <p class="small muted">Demo accounts keep their password so everyone can still sign in to them.
+        Make your own account to try it.</p>
+      {% else %}
       <form method="post" action="{% url 'change_password' %}" novalidate>
         {% csrf_token %}
         {% include "_form.html" %}
@@ -51,6 +55,7 @@
       </form>
       <p class="note ok" style="margin-top: var(--s4)"><span>Nothing you have posted is touched.
         Only the lock around your key is rebuilt, so this is instant.</span></p>
+      {% endif %}
     </div>
   </section>
 

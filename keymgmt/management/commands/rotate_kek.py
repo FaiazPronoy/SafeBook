@@ -10,6 +10,7 @@ Only-me and friends posts hold no server-wrapped key at all, so there is
 nothing here for the server to rotate - and nothing for it to read either.
 """
 import base64
+import os
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -24,18 +25,22 @@ class Command(BaseCommand):
     help = "Re-wrap every public post key from the current KEK to a new one."
 
     def add_arguments(self, parser):
-        parser.add_argument("--new-kek-b64", required=True,
-                            help="the replacement KEK, base64 encoded")
+        parser.add_argument("--new-kek-b64",
+                            help="the replacement KEK, base64 encoded. Better left out: set "
+                                 "NEW_KEK_BASE64 instead, which stays out of the process list")
         parser.add_argument("--new-kek-id", type=int, required=True,
                             help="the id to record against the re-wrapped keys")
         parser.add_argument("--dry-run", action="store_true",
                             help="report what would change and write nothing")
 
     def handle(self, *args, **options):
+        encoded = options["new_kek_b64"] or os.environ.get("NEW_KEK_BASE64")
+        if not encoded:
+            raise CommandError("Put the new key in NEW_KEK_BASE64, or pass --new-kek-b64.")
         try:
-            new_kek = base64.b64decode(options["new_kek_b64"], validate=True)
+            new_kek = base64.b64decode(encoded, validate=True)
         except Exception as exc:
-            raise CommandError(f"--new-kek-b64 is not valid base64: {exc}")
+            raise CommandError(f"the new KEK is not valid base64: {exc}")
         if len(new_kek) not in VALID_KEY_SIZES:
             raise CommandError(
                 f"the new KEK decodes to {len(new_kek)} bytes; AES needs 16, 24 or 32."
@@ -45,6 +50,8 @@ class Command(BaseCommand):
         new_id = options["new_kek_id"]
         if new_kek == old_kek:
             raise CommandError("the new KEK is the same as the current one.")
+        if new_id == old_id:
+            raise CommandError(f"id {old_id} is the current KEK. Give the new one another id.")
 
         rows = Post.objects.filter(audience=Post.PUBLIC).exclude(key_public=None)
         done = 0

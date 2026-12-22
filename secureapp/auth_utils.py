@@ -11,6 +11,7 @@ password:
   * how often you may ask. Without a limit, an offline wordlist becomes an
     online one.
 """
+import ipaddress
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -66,7 +67,10 @@ def clear_failures(username: str) -> None:
 
 
 def _client_ip(request):
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    """The last address in the list: the proxy adds that one. The visitor can
+    write whatever they like in front of it."""
+    last = request.META.get("HTTP_X_FORWARDED_FOR", "").rpartition(",")[2].strip()
+    try:
+        return str(ipaddress.ip_address(last))
+    except ValueError:
+        return request.META.get("REMOTE_ADDR")

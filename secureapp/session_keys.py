@@ -12,6 +12,9 @@ have taken. So it is split:
 Neither half is worth anything alone. A stolen database gives ciphertext
 with no key; a stolen cookie gives a key with no ciphertext. Both together
 compromise that one user, for as long as that one session lives.
+
+A new recovery code waits for its one showing the same way, because it opens
+the same DEK.
 """
 import base64
 
@@ -20,6 +23,9 @@ from .crypto import aead_decrypt, aead_encrypt, new_key
 COOKIE_NAME = "sb_skey"
 SESSION_FIELD = "wrapped_private_dek"
 AAD = b"session.private_dek"
+
+RECOVERY_FIELD = "fresh_recovery_code"
+RECOVERY_COOKIE = "sb_rkey"
 
 
 def _b64(raw: bytes) -> str:
@@ -36,7 +42,7 @@ def arm_session(request, response, dek: bytes, field: str = SESSION_FIELD, cooki
         httponly=True,          # javascript on the page must not be able to read it
         samesite="Lax",
         secure=not request.get_host().startswith(("127.0.0.1", "localhost")),
-        max_age=request.session.get_expiry_age(),
+        # no max_age: the browser drops it on closing instead of keeping it on disk
     )
 
 
